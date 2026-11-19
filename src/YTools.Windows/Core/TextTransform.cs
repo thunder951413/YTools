@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -133,7 +134,7 @@ public static class TextTransform
             TextTransformKind.RemoveBlankLines => string.Join('\n', Lines(input).Where(line => !string.IsNullOrWhiteSpace(line))),
             TextTransformKind.SortLines => string.Join('\n', Lines(input).OrderBy(line => line, NumericStringComparer.Instance)),
             TextTransformKind.UniqueLines => UniqueLines(input),
-            TextTransformKind.ReverseLines => string.Join('\n', Lines(input).Reverse()),
+            TextTransformKind.ReverseLines => string.Join('\n', Enumerable.Reverse(Lines(input))),
             TextTransformKind.JsonPretty => FormatJson(input, pretty: true),
             TextTransformKind.JsonMinify => FormatJson(input, pretty: false),
             TextTransformKind.Base64Encode => Convert.ToBase64String(Encoding.UTF8.GetBytes(input)),
