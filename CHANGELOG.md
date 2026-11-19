@@ -40,6 +40,9 @@
 - **构建与双端对齐**：
   - `scripts/check.sh` 与 `scripts/build-app.sh` 在命令行工具指向 CommandLineTools 且已安装 Xcode 时自动设置 `DEVELOPER_DIR`；修复 `YTools.Windows.sln` 大小写路径，同步版本号至 `0.4.0`，并为 `YTools.Windows.Tests` 开启 `TreatWarningsAsErrors`。
   - 对齐 Anthropic 默认模型 ID 为 `claude-haiku-4-5`，补齐设置搜索目标与隐私诊断中的 AI 翻译状态。
+  - 建立跨语言共享测试向量目录 `Tests/SharedVectors/`（覆盖计算器、AI 翻译核心、离线工具与 `YTCE2` 加密同步信封），由 macOS XCTest（`SharedVectorTests.swift`）与 Windows xUnit（`SharedVectorTests.cs`）共同验证。
+  - 将 macOS 0.4.0 离线纯逻辑核心与工具模块移植到 Windows：`Core/NumberTools.cs`、`Core/TextTransform.cs`、`Core/DateTimeTools.cs`、`Core/Generators.cs`、`Core/SensitiveTextDetector.cs` 与 `Services/Modules/OfflineToolModules.cs`；Windows 新增 `ResultAction.CopyConcealed` 隐藏复制，使随机密码不进入剪贴板历史或云同步。
+  - 拆分 Windows `SettingsWindow.xaml.cs`（1,681 行 → 4 个职责清晰的部分类文件）；清理 `SettingsWindow` 与 `TranslatorWindow` 中非事件处理器的 `async void`；加固 `.github/workflows/release.yml` 在 `workflow_dispatch` 手动触发时的语义版本号校验。
 
 ## 0.4.0（2026-10-14，macOS）
 

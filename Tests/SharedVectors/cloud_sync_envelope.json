@@ -1,0 +1,28 @@
+{
+  "description": "Shared cross-platform YTCE2 wire-format vectors (PBKDF2-SHA256 600,000 + AES-256-GCM).",
+  "valid": [
+    {
+      "name": "utf8-json-payload",
+      "passphrase": "ytools-shared-vector-passphrase",
+      "envelopeBase64": "WVRDRTIAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobvZnD4FZQWJTjcjdECvRoJhG8YAo88x8fX01UAliuFjR6KnbEo75qeSM4HN9zz5ZptxDMztYIrQzu9+VSzHadMSM=",
+      "expectedPlaintextUtf8": "{\"seq\":1,\"text\":\"Hello YTools 你好世界 🚀\"}"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong-passphrase",
+      "passphrase": "wrong-passphrase-value",
+      "envelopeBase64": "WVRDRTIAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobvZnD4FZQWJTjcjdECvRoJhG8YAo88x8fX01UAliuFjR6KnbEo75qeSM4HN9zz5ZptxDMztYIrQzu9+VSzHadMSM="
+    },
+    {
+      "name": "bad-magic",
+      "passphrase": "ytools-shared-vector-passphrase",
+      "envelopeBase64": "WVRDRTEAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobvZnD4FZQWJTjcjdECvRoJhG8YAo88x8fX01UAliuFjR6KnbEo75qeSM4HN9zz5ZptxDMztYIrQzu9+VSzHadMSM="
+    },
+    {
+      "name": "truncated-envelope",
+      "passphrase": "ytools-shared-vector-passphrase",
+      "envelopeBase64": "WVRDRTIAAQIDBAUGBwgJCgs="
+    }
+  ]
+}

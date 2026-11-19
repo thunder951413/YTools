@@ -83,7 +83,7 @@ public partial class TranslatorWindow : Window
         _replacingInput = true;
         InputBox.Text = text.Length > TranslationQuery.MaximumCharacters ? text[..TranslationQuery.MaximumCharacters] : text;
         _replacingInput = false;
-        TranslateNow();
+        _ = TranslateNowAsync();
     }
 
     private void Input_TextChanged(object sender, TextChangedEventArgs e)
@@ -98,10 +98,10 @@ public partial class TranslatorWindow : Window
             return;
         }
 
-        _debouncer.Schedule(TimeSpan.FromMilliseconds(Settings.LiveDelayMilliseconds), TranslateNow);
+        _debouncer.Schedule(TimeSpan.FromMilliseconds(Settings.LiveDelayMilliseconds), () => _ = TranslateNowAsync());
     }
 
-    private async void TranslateNow()
+    private async Task TranslateNowAsync()
     {
         _debouncer.Cancel();
         _request?.Cancel();
@@ -183,7 +183,7 @@ public partial class TranslatorWindow : Window
         var current = _targetOverride ?? settings.Target(InputBox.Text);
         _targetOverride = current == settings.PrimaryLanguage ? settings.SecondaryLanguage : settings.PrimaryLanguage;
         RefreshChrome();
-        TranslateNow();
+        _ = TranslateNowAsync();
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => ClearAll();

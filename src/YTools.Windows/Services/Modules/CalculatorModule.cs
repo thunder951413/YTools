@@ -21,6 +21,22 @@ public sealed class CalculatorModule : IYToolsModule
             return Task.FromResult<IReadOnlyList<LauncherResult>>([]);
         }
 
+        if (PercentCalculator.Evaluate(expression) is { } percentResult)
+        {
+            var formattedPercent = ExpressionCalculator.Format(percentResult.Value);
+            return Task.FromResult<IReadOnlyList<LauncherResult>>(
+            [
+                new LauncherResult(
+                    $"calculator:percent:{expression}",
+                    Descriptor.Id,
+                    formattedPercent,
+                    shouldContinue ? $"{percentResult.Explanation}  ·  回车回填并继续计算" : $"{percentResult.Explanation}  ·  回车复制结果",
+                    new ResultIcon.System("function"),
+                    1_000,
+                    shouldContinue ? new ResultAction.EditQuery(formattedPercent) : new ResultAction.Copy(formattedPercent))
+            ]);
+        }
+
         double value;
         try
         {

@@ -69,6 +69,10 @@ public abstract record ResultAction
 {
     public sealed record Copy(string Text) : ResultAction;
 
+    /// <summary>Copies sensitive text (e.g. generated passwords) with clipboard
+    /// concealment formats so clipboard history and cloud sync ignore it.</summary>
+    public sealed record CopyConcealed(string Text) : ResultAction;
+
     public sealed record Open(string Path) : ResultAction;
 
     public sealed record ActivateApplication(string AppUserModelId) : ResultAction;
@@ -223,6 +227,8 @@ public sealed class ModuleResultPolicy
         switch (action)
         {
             case ResultAction.Copy copy:
+                return copy.Text.Length <= 1_000_000;
+            case ResultAction.CopyConcealed copy:
                 return copy.Text.Length <= 1_000_000;
             case ResultAction.None:
             case ResultAction.OpenSettings:

@@ -190,6 +190,32 @@ public static class SelfTest
             var statsResults = textStats.SearchAsync(new ModuleSearchRequest("统计 hello world", 5)).GetAwaiter().GetResult();
             Check("module.textStatistics", statsResults.Count == 1 && statsResults[0].Title.Contains("字符"));
 
+            var numberBase = new NumberBaseModule();
+            var baseResults = numberBase.SearchAsync(new ModuleSearchRequest("255 to hex", 5)).GetAwaiter().GetResult();
+            Check("module.numberBase", baseResults.Count == 1 && baseResults[0].Title == "0xFF");
+
+            var percentResults = calculatorModule.SearchAsync(new ModuleSearchRequest("300 的 20%", 5)).GetAwaiter().GetResult();
+            Check("module.calculatorPercent", percentResults.Count == 1 && percentResults[0].Title == "60");
+
+            var generatorModule = new GeneratorModule();
+            var passwordResults = generatorModule.SearchAsync(new ModuleSearchRequest("pwd 24", 5)).GetAwaiter().GetResult();
+            Check(
+                "module.generatorPasswordConcealed",
+                passwordResults.Count == 3
+                && passwordResults[0].Action is ResultAction.CopyConcealed concealed
+                && concealed.Text.Length == 24
+                && new ModuleResultPolicy().Sanitize(passwordResults[0], generatorModule.Descriptor) is not null);
+
+            var textTransformModule = new TextTransformModule();
+            var txResults = textTransformModule.SearchAsync(new ModuleSearchRequest("tx b64 hello", 5)).GetAwaiter().GetResult();
+            Check("module.textTransform", txResults.Count == 1 && txResults[0].Title == "aGVsbG8=");
+
+            var dateTimeModule = new DateTimeModule();
+            var dtResults = dateTimeModule.SearchAsync(new ModuleSearchRequest("2026-10-24 - 2026-10-14", 5)).GetAwaiter().GetResult();
+            Check("module.dateTime", dtResults.Count == 1 && dtResults[0].Title == "10 天");
+
+            Check("core.sensitiveTextDetector", SensitiveTextDetector.LooksSensitive("482910") && !SensitiveTextDetector.LooksSensitive("2026"));
+
             var searchFixture = Path.Combine(Path.GetTempPath(), "ytools-selftest-search-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(searchFixture);
             try

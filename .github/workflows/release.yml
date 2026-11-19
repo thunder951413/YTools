@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (X.Y.Z, e.g. 0.4.1)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,9 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build macOS application
         env:
-          YTOOLS_VERSION: ${{ github.ref_name }}
+          RAW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
         run: |
-          export YTOOLS_VERSION="${YTOOLS_VERSION#v}"
+          export YTOOLS_VERSION="${RAW_VERSION#v}"
+          if [[ ! "${YTOOLS_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release version: ${YTOOLS_VERSION}" >&2
+            exit 1
+          fi
           ./scripts/check.sh
           ./scripts/build-app.sh
           ditto -c -k --sequesterRsrc --keepParent dist/YTools.app dist/YTools-macos.zip
@@ -38,15 +47,23 @@ jobs:
       - name: Validate Windows build
         run: ./scripts/check.ps1
       - name: Build Windows release
+        shell: pwsh
         env:
-          YTOOLS_VERSION: ${{ github.ref_name }}
-        run: ./scripts/build.ps1
+          RAW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+        run: |
+          $version = $env:RAW_VERSION -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid release version: $version"
+          }
+          $env:YTOOLS_VERSION = $version
+          ./scripts/build.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: YTools-windows-x64
           path: dist/YTools.Windows/YTools.exe
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [macos, windows]
     runs-on: ubuntu-latest
     # Only the publishing job may write releases.

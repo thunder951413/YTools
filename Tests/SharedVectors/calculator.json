@@ -1,0 +1,31 @@
+{
+  "description": "Shared cross-platform test vectors for ExpressionCalculator (Swift YToolsCore & C# YTools.Core).",
+  "valid": [
+    { "expression": "1 + 2 * 3", "formatted": "7" },
+    { "expression": "(1 + 2) * 3", "formatted": "9" },
+    { "expression": "10 × 4 ÷ 5", "formatted": "8" },
+    { "expression": "-2^2", "formatted": "-4" },
+    { "expression": "(-2)^2", "formatted": "4" },
+    { "expression": "2^3^2", "formatted": "512" },
+    { "expression": "2**10", "formatted": "1024" },
+    { "expression": "2^-1", "formatted": "0.5" },
+    { "expression": "2*-(3)", "formatted": "-6" },
+    { "expression": "17 % 5", "formatted": "2" },
+    { "expression": "1.5e3 + 250", "formatted": "1750" },
+    { "expression": "sqrt(1e-10)", "formatted": "1e-05" },
+    { "expression": "round(2.5)", "formatted": "3" },
+    { "expression": "round(-2.5)", "formatted": "-3" },
+    { "expression": "abs(-42.5)", "formatted": "42.5" },
+    { "expression": "floor(2.9)", "formatted": "2" },
+    { "expression": "ceil(2.1)", "formatted": "3" },
+    { "expression": "2^52", "formatted": "4503599627370496" }
+  ],
+  "errors": [
+    { "expression": "", "error": "invalidExpression" },
+    { "expression": "1 / 0", "error": "divisionByZero" },
+    { "expression": "10 % 0", "error": "divisionByZero" },
+    { "expression": "2 + * 3", "error": "invalidExpression" },
+    { "expression": "unknown(1)", "error": "invalidExpression" },
+    { "expression": "1 + (2 * 3", "error": "invalidExpression" }
+  ]
+}

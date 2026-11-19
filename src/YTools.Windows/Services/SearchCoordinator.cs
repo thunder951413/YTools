@@ -46,9 +46,13 @@ public sealed class SearchCoordinator
         var standards = new List<RegisteredSearchModule>
         {
             new(new CalculatorModule(), SearchContentType.Calculations, new ModuleResultPolicy()),
+            new(new NumberBaseModule(), SearchContentType.Calculations, new ModuleResultPolicy()),
             new(new UnitConversionModule(), SearchContentType.Calculations, new ModuleResultPolicy()),
             new(new SpellingModule(spelling), SearchContentType.Dictionary, new ModuleResultPolicy()),
             new(new SettingsModule(), SearchContentType.SystemTools, new ModuleResultPolicy()),
+            new(new DateTimeModule(), SearchContentType.TextTools, new ModuleResultPolicy()),
+            new(new GeneratorModule(), SearchContentType.TextTools, new ModuleResultPolicy()),
+            new(new TextTransformModule(), SearchContentType.TextTools, new ModuleResultPolicy()),
             new(new TextStatisticsModule(), SearchContentType.TextTools, new ModuleResultPolicy())
         };
         standards.AddRange((personalModules ?? []).Select(module =>

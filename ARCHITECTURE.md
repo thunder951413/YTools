@@ -90,7 +90,8 @@ ModuleKit（无 UI 的公共边界）
 - 同步使用 Core `CloudBatchBudget`：上传 50 条、拉取 200 条、16 MiB 的单批上限；拉取预留单条最大 8 MiB 的预算，避免超过批次字节上限。发布 head 只包含本批已上传连续序号；outbox 保留剩余变更，inbox 持久化后才推进游标，历史提交成功才确认和调度下一批。恢复持久化 inbox 后继续检查远端，错误停止追赶并保留重试状态。
 - `LocalDiagnosticReport` 仅接受固定平台/搜索引擎枚举、计数、健康布尔值与经过验证的版本（含坚果云同步与 AI 翻译开关布尔状态）；不接收查询、路径、应用名、剪贴板内容、异常详情或凭据。Windows `--ui-snapshot` 是固定的离线合成验收入口，不创建监听器，不触及用户存储或系统剪贴板。
 
-- 无权限个人模块只能返回复制文本（含隐藏复制 `.copyConcealed`）、空动作、回填查询或打开 YTools 设置。文件动作必须声明并获得 `LocalFileRead`，且路径必须是本机绝对路径。个人模块不授予网络能力；构建检查会拒绝直接网络、动态代码和 Shell API。
+- 无权限个人模块只能返回复制文本（含双端隐藏复制 `.copyConcealed` / `ResultAction.CopyConcealed`）、空动作、回填查询或打开 YTools 设置。文件动作必须声明并获得 `LocalFileRead`，且路径必须是本机绝对路径。个人模块不授予网络能力；构建检查会拒绝直接网络、动态代码和 Shell API。
+- 双端共享的离线纯逻辑（`ExpressionCalculator`、`TranslationCore`、`NumberTools`、`TextTransform`、`Generators`、`SensitiveTextDetector`）以及 `YTCE2` 加密同步信封由 `Tests/SharedVectors/` 下的跨语言 JSON 测试向量同时在 XCTest 与 xUnit 中验证，防止双端行为或线格式漂移。Windows `SettingsWindow` 按职责拆分为多个 `partial` 文件（`SettingsWindow.xaml.cs`、`SettingsWindow.SearchAndApps.cs`、`SettingsWindow.ToolsAndTranslation.cs`、`SettingsWindow.Controls.cs`）。
 
 
 ## 明确不包含

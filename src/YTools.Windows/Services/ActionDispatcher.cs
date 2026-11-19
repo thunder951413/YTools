@@ -98,6 +98,9 @@ public sealed class ActionDispatcher
             case ResultAction.Copy copy:
                 CopyText(copy.Text);
                 break;
+            case ResultAction.CopyConcealed copy:
+                CopyConcealedText(copy.Text);
+                break;
             case ResultAction.Open open:
                 if (!LocalPathPolicy.TryNormalize(open.Path, out var openPath))
                 {
@@ -848,6 +851,23 @@ public sealed class ActionDispatcher
         try
         {
             Clipboard.SetText(text);
+        }
+        catch
+        {
+            // Clipboard contention is transient; the launcher keeps running.
+        }
+    }
+
+    private static void CopyConcealedText(string text)
+    {
+        try
+        {
+            var data = new DataObject();
+            data.SetData(DataFormats.UnicodeText, text);
+            data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream([1, 0, 0, 0]));
+            data.SetData("CanIncludeInClipboardHistory", new MemoryStream([0, 0, 0, 0]));
+            data.SetData("CanUploadToCloudClipboard", new MemoryStream([0, 0, 0, 0]));
+            Clipboard.SetDataObject(data, copy: true);
         }
         catch
         {

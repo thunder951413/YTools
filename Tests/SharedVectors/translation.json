@@ -1,0 +1,76 @@
+{
+  "description": "Shared cross-platform test vectors for TranslationCore (Swift YToolsCore & C# YTools.Core).",
+  "directions": [
+    { "text": "你好世界", "primary": "zh-Hans", "secondary": "en", "expected": "en" },
+    { "text": "Hello world", "primary": "zh-Hans", "secondary": "en", "expected": "zh-Hans" },
+    { "text": "繁體中文測試體驗", "primary": "zh-Hans", "secondary": "zh-Hant", "expected": "zh-Hans" },
+    { "text": "简体中文测试体验", "primary": "zh-Hans", "secondary": "zh-Hant", "expected": "zh-Hant" },
+    { "text": "東京の天気は晴れです", "primary": "zh-Hans", "secondary": "ja", "expected": "zh-Hans" },
+    { "text": "안녕하세요", "primary": "zh-Hans", "secondary": "ko", "expected": "zh-Hans" },
+    { "text": "Привет мир", "primary": "zh-Hans", "secondary": "ru", "expected": "zh-Hans" },
+    { "text": "12345 !!!", "primary": "zh-Hans", "secondary": "en", "expected": "en" }
+  ],
+  "queries": [
+    { "query": "fy hello world", "keywords": ["fy", "tr", "翻译"], "expected": "hello world" },
+    { "query": "  FY   你好  ", "keywords": ["fy", "tr", "翻译"], "expected": "你好" },
+    { "query": "翻译", "keywords": ["fy", "tr", "翻译"], "expected": "" },
+    { "query": "fyi test", "keywords": ["fy", "tr", "翻译"], "expected": null },
+    { "query": "hello", "keywords": ["fy", "tr", "翻译"], "expected": null }
+  ],
+  "endpoints": [
+    {
+      "baseUrl": "https://api.openai.com/v1",
+      "format": "openAICompatible",
+      "expectedUrl": "https://api.openai.com/v1/chat/completions",
+      "rejection": null
+    },
+    {
+      "baseUrl": "https://api.anthropic.com",
+      "format": "anthropic",
+      "expectedUrl": "https://api.anthropic.com/v1/messages",
+      "rejection": null
+    },
+    {
+      "baseUrl": "http://localhost:11434/v1",
+      "format": "openAICompatible",
+      "expectedUrl": "http://localhost:11434/v1/chat/completions",
+      "rejection": null
+    },
+    {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "format": "openAICompatible",
+      "expectedUrl": "http://127.0.0.1:8080/v1/chat/completions",
+      "rejection": null
+    },
+    {
+      "baseUrl": "http://example.com/v1",
+      "format": "openAICompatible",
+      "expectedUrl": null,
+      "rejection": "insecureScheme"
+    },
+    {
+      "baseUrl": "https://user:pass@api.openai.com/v1",
+      "format": "openAICompatible",
+      "expectedUrl": null,
+      "rejection": "embeddedCredentials"
+    },
+    {
+      "baseUrl": "https://api.openai.com/v1?key=abc",
+      "format": "openAICompatible",
+      "expectedUrl": null,
+      "rejection": "queryOrFragment"
+    },
+    {
+      "baseUrl": "https://api.openai.com/v1#frag",
+      "format": "openAICompatible",
+      "expectedUrl": null,
+      "rejection": "queryOrFragment"
+    },
+    {
+      "baseUrl": "not-a-url",
+      "format": "openAICompatible",
+      "expectedUrl": null,
+      "rejection": "invalid"
+    }
+  ]
+}

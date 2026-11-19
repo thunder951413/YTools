@@ -1,0 +1,43 @@
+{
+  "description": "Shared cross-platform test vectors for NumberTools, TextTransform, Generators (ColorValue), and SensitiveTextDetector.",
+  "numberBases": [
+    { "query": "0xff", "expectedTitles": ["255", "0b1111_1111", "0o377"] },
+    { "query": "255 to hex", "expectedTitles": ["0xFF"] },
+    { "query": "255 转 二进制", "expectedTitles": ["0b1111_1111"] },
+    { "query": "0b1010_1111 to dec", "expectedTitles": ["175"] },
+    { "query": "42", "expectedTitles": [] }
+  ],
+  "percentages": [
+    { "query": "200+15%", "expectedFormatted": "230" },
+    { "query": "200-15%", "expectedFormatted": "170" },
+    { "query": "20% of 300", "expectedFormatted": "60" },
+    { "query": "300 的 20%", "expectedFormatted": "60" }
+  ],
+  "textTransforms": [
+    { "kind": "uppercase", "input": "hello world", "expected": "HELLO WORLD" },
+    { "kind": "camelCase", "input": "foo_bar_baz", "expected": "fooBarBaz" },
+    { "kind": "snakeCase", "input": "fooBarBaz", "expected": "foo_bar_baz" },
+    { "kind": "kebabCase", "input": "FooBar Baz", "expected": "foo-bar-baz" },
+    { "kind": "base64Encode", "input": "hello", "expected": "aGVsbG8=" },
+    { "kind": "base64Decode", "input": "aGVsbG8=", "expected": "hello" },
+    { "kind": "urlEncode", "input": "a b+c", "expected": "a%20b%2Bc" },
+    { "kind": "urlDecode", "input": "a%20b%2Bc", "expected": "a b+c" },
+    { "kind": "htmlEscape", "input": "<a & 'b'>", "expected": "&lt;a &amp; &#39;b&#39;&gt;" },
+    { "kind": "sha256", "input": "hello", "expected": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" }
+  ],
+  "colors": [
+    { "query": "#09f", "hex": "#0099FF", "rgb": "rgb(0, 153, 255)", "hsl": "hsl(204, 100%, 50%)" },
+    { "query": "rgb(255, 0, 128)", "hex": "#FF0080", "rgb": "rgb(255, 0, 128)", "hsl": "hsl(330, 100%, 50%)" },
+    { "query": "hsl(120, 100%, 50%)", "hex": "#00FF00", "rgb": "rgb(0, 255, 0)", "hsl": "hsl(120, 100%, 50%)" }
+  ],
+  "sensitiveText": [
+    { "text": "482910", "sensitive": true },
+    { "text": "123-456", "sensitive": true },
+    { "text": "2026", "sensitive": false },
+    { "text": "sk-proj-1234567890abcdef", "sensitive": true },
+    { "text": "ghp_1234567890abcdef1234", "sensitive": true },
+    { "text": "aB3dE6gH9jK2mN5pQ8rS1tU4vW7x", "sensitive": true },
+    { "text": "https://example.com/aB3dE6gH9jK2mN5pQ8rS1tU4", "sensitive": false },
+    { "text": "hello world", "sensitive": false }
+  ]
+}
