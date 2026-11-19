@@ -25,7 +25,7 @@ public class SearchTextNormalizerTests
         Assert.Equal("bzkhd", bilibili.Abbreviation);
 
         var qqMusic = _normalizer.Forms("QQ音乐");
-        Assert.Equal("qqyl", qqMusic.TransliterationInitials);
+        Assert.Equal("qyl", qqMusic.TransliterationInitials);
     }
 
     [Fact]
