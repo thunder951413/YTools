@@ -111,7 +111,7 @@ final class ActionDispatcher {
             let target = PasteService.shared.previousApplication
             guard let changeCount = PasteService.copyText(text) else {
                 ToastPresenter.show("无法写入系统剪贴板")
-                return
+                return .keepPanel
             }
             if !PasteService.shared.paste(into: target, changeCount: changeCount) {
                 PasteService.shared.reportPasteUnavailable()

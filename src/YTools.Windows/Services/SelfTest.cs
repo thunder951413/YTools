@@ -118,6 +118,11 @@ public static class SelfTest
                 && translationUrl.AbsoluteUri == deepSeek + "/chat/completions"
                 && !TranslationEndpointPolicy.TryCreateRequestUri(remoteHttp, TranslationApiFormat.OpenAICompatible, out _, out _)
                 && !TranslationEndpointPolicy.TryCreateRequestUri(withCredentials, TranslationApiFormat.Anthropic, out _, out _));
+            var explicitEndpoint = new UriBuilder(deepSeek.ToUpperInvariant()) { Port = 443, Path = "/v1/chat/completions/" };
+            Check("translation.canonicalCredentialEndpoint",
+                TranslationEndpointPolicy.TryCreateRequestUri(explicitEndpoint.Uri.AbsoluteUri,
+                    TranslationApiFormat.OpenAICompatible, out var equivalentUrl, out _)
+                && translationUrl.AbsoluteUri == equivalentUrl.AbsoluteUri);
             Check("translation.payload", TranslationPayload.Translation(
                 Encoding.UTF8.GetBytes("{\"content\":[{\"type\":\"text\",\"text\":\"你好\"}]}"), TranslationApiFormat.Anthropic).Text == "你好");
             var disabledTranslation = new AITranslationModule(YTools.Models.AITranslationSettings.Default)

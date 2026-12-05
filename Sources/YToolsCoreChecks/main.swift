@@ -246,7 +246,11 @@ struct YToolsCoreChecks {
               TranslationQuery.parse("fyi", keywords: ["fy"]) == nil,
               case .failure(.insecureScheme) = TranslationEndpointPolicy.requestURL(baseURL: "http" + scheme + "api.example.com/v1", format: .openAICompatible),
               case let .success(url) = TranslationEndpointPolicy.requestURL(baseURL: "https" + scheme + "api.deepseek.com/v1/", format: .openAICompatible),
-              url.absoluteString == "https" + scheme + "api.deepseek.com/v1/chat/completions" else {
+              url.absoluteString == "https" + scheme + "api.deepseek.com/v1/chat/completions",
+              case let .success(equivalentURL) = TranslationEndpointPolicy.requestURL(
+                  baseURL: "https" + scheme + "API.DEEPSEEK.COM:443/v1/chat/completions/", format: .openAICompatible
+              ),
+              equivalentURL.absoluteString == url.absoluteString else {
             throw CheckFailure.message("AI translation direction, keyword or endpoint policy regressed")
         }
         let reply = Data(#"{"choices":[{"message":{"content":" 你好 "}}]}"#.utf8)

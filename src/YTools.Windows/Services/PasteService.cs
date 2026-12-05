@@ -41,7 +41,11 @@ public sealed class PasteService
             return;
         }
         var thread = GetWindowThreadProcessId(window, out var process);
-        if (thread != 0 && process != (uint)Environment.ProcessId)
+        if (thread == 0 || process == 0)
+        {
+            PreviousTarget = null;
+        }
+        else if (process != (uint)Environment.ProcessId)
         {
             PreviousTarget = new Target(window, process, thread);
         }
