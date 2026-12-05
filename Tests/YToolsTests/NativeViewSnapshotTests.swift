@@ -38,7 +38,7 @@ final class NativeViewSnapshotTests: XCTestCase {
             pasteboard: board, monitorsClipboard: false)
         await manager.waitUntilLoaded()
         let copied = await manager.copy(ClipboardHistoryItem(id: UUID(), kind: .image, payload: ["missing"], createdAt: Date(), sourceApplication: nil))
-        XCTAssertFalse(copied)
+        XCTAssertNil(copied)
         XCTAssertNotNil(manager.copyError)
         let output = URL(fileURLWithPath: outputValue, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -53,7 +53,7 @@ final class NativeViewSnapshotTests: XCTestCase {
                 window.isReleasedWhenClosed = false
                 window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
                 defer { window.close() }
-                let view = NSHostingView(rootView: ClipboardHistoryView(manager: manager, preferences: preferences, onActivate: {})
+                let view = NSHostingView(rootView: ClipboardHistoryView(manager: manager, preferences: preferences, onActivate: { _, _ in })
                     .frame(width: 720, height: 420).colorScheme(scheme))
                 window.contentView = view
                 view.frame = frame
@@ -75,7 +75,7 @@ final class NativeViewSnapshotTests: XCTestCase {
         await snippets.waitUntilLoaded()
         _ = await snippets.savePersisted(text: String(repeating: "合成片段正文，用于检查完整编辑内容与滚动。\n", count: 20), title: "验收片段", keyword: "fixture")
         for scheme in [ColorScheme.light, .dark] {
-            try await renderNative(ClipboardHistoryView(manager: manager, preferences: preferences, onActivate: {}),
+            try await renderNative(ClipboardHistoryView(manager: manager, preferences: preferences, onActivate: { _, _ in }),
                 size: NSSize(width: 720, height: 420), scheme: scheme, to: output.appendingPathComponent("clipboard-preview-" + name(for: scheme) + ".png"))
             let navigation = SettingsNavigationModel()
             navigation.selection = .snippets

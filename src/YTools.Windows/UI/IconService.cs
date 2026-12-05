@@ -580,22 +580,28 @@ public static class IconService
 
 public sealed class ResultIconConverter : System.Windows.Data.IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+    public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
     {
-        switch (value)
+        // Text and image bindings are evaluated independently, including
+        // before and after the background image cache is populated.
+        if (targetType == typeof(string))
         {
-            case ResultIcon.System system:
-                return IconService.GlyphFor(system.Name);
-            case ResultIcon.Application application:
-                return IconService.IconFor(application.Path) ?? (object)IconService.GlyphFor("app.dashed");
-            case ResultIcon.RegisteredApplication application:
-                return IconService.IconForRegisteredApplication(application.AppUserModelId)
-                    ?? (object)IconService.GlyphFor("app.dashed");
-            case ResultIcon.File file:
-                return IconService.IconFor(file.Path) ?? (object)IconService.GlyphFor("doc.text.magnifyingglass");
-            default:
-                return IconService.GlyphFor("");
+            return value switch
+            {
+                ResultIcon.System system => IconService.GlyphFor(system.Name),
+                ResultIcon.Application or ResultIcon.RegisteredApplication => IconService.GlyphFor("app.dashed"),
+                ResultIcon.File => IconService.GlyphFor("doc.text.magnifyingglass"),
+                _ => IconService.GlyphFor("")
+            };
         }
+
+        return value switch
+        {
+            ResultIcon.Application application => IconService.IconFor(application.Path),
+            ResultIcon.RegisteredApplication application => IconService.IconForRegisteredApplication(application.AppUserModelId),
+            ResultIcon.File file => IconService.IconFor(file.Path),
+            _ => null
+        };
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)

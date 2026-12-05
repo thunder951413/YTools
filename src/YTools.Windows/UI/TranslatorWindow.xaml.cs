@@ -199,19 +199,19 @@ public partial class TranslatorWindow : Window
 
     private void Copy_Click(object sender, RoutedEventArgs e) => CopyOutput();
 
-    private bool CopyOutput()
+    private uint? CopyOutput()
     {
-        if (_output.Length == 0) { return false; }
+        if (_output.Length == 0) { return null; }
         try
         {
             Clipboard.SetText(_output);
-            return true;
+            return MessageWindowService.GetClipboardSequenceNumber();
         }
         catch (Exception exception) when (exception is System.Runtime.InteropServices.COMException or System.Runtime.InteropServices.ExternalException)
         {
             // Another process may hold the clipboard open.
             OnNotice?.Invoke("无法写入剪贴板，请稍后重试。");
-            return false;
+            return null;
         }
     }
 
@@ -219,11 +219,12 @@ public partial class TranslatorWindow : Window
 
     private async Task PasteOutputAsync()
     {
-        if (!CopyOutput()) { return; }
+        var target = PasteService.Shared.PreviousTarget;
+        if (CopyOutput() is not uint sequence) { return; }
         HideWindow();
-        if (!await PasteService.Shared.PasteIntoPreviousWindowAsync())
+        if (!await PasteService.Shared.PasteIntoPreviousWindowAsync(target, sequence))
         {
-            OnNotice?.Invoke("译文已复制；无法切换回之前的窗口自动粘贴，请手动按 Ctrl+V。");
+            OnNotice?.Invoke("已取消自动粘贴，请确认目标窗口和剪贴板内容后手动粘贴。");
         }
     }
 

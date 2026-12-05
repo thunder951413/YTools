@@ -39,7 +39,7 @@ ModuleKit（无 UI 的公共边界）
  ├─ ClipboardPersistenceService（串行化 + 修订号防旧快照覆盖）
  ├─ ClipboardCloudSyncService（可选坚果云 WebDAV，每条变更加密、每设备轻量标记）
  ├─ AITranslationService（双端，可选 AI 翻译；用户配置的 HTTPS 接口，无重定向/Cookie）
- ├─ PasteService（双端，记住前台应用/窗口，选中后切回并发送粘贴键）
+ ├─ PasteService（双端，记住前台应用/窗口，按键发送前检查目标和剪贴板版本）
  └─ UsageRankingStore（仅存 SHA-256 哈希）
 ```
 
@@ -109,6 +109,9 @@ ModuleKit（无 UI 的公共边界）
 无权限个人模块只能返回复制文本、空动作或打开 YTools 设置。文件动作必须声明并获得 `LocalFileRead`，且路径必须是本机绝对路径。个人模块不授予网络能力；构建检查会拒绝直接网络、动态代码和 Shell API。
 
 ## 权限策略
+
+- AI 翻译凭据按经过校验的完整请求地址加密保存。旧版未绑定凭据需要在设置中重新输入。缓存区分凭据版本，Windows 请求截止时间覆盖响应头和正文。
+- 自动粘贴使用复制时取得的剪贴板版本及操作开始时捕获的应用或窗口。所有等待结束后才做最后一次核对。macOS 将粘贴事件定向发送到目标应用的 PID。
 
 - 计算器/单位换算/文本统计：无权限。
 - 词典：只读内嵌 CC-CEDICT，索引在启动阶段后台预热；自动词典查询不会阻塞首字符结果，显式 `dict/词典` 查询仍保证完整结果。

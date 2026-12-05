@@ -81,7 +81,7 @@ enum AITranslationError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .disabled: "AI 翻译尚未启用，请在“设置 › 内置工具 › AI 翻译”中开启。"
-        case .missingKey: "尚未保存 API Key，请在“设置 › 内置工具 › AI 翻译”中填写。"
+        case .missingKey: "尚未为当前接口保存 API Key，请在“设置 › 内置工具 › AI 翻译”中填写。"
         case let .endpoint(rejection): rejection.message
         case let .http(status, message):
             switch status {
@@ -105,7 +105,14 @@ actor AITranslationService {
     static let shared = AITranslationService()
 
     private struct Credentials: Codable {
-        var apiKey: String
+        // Older vaults contain an unbound API key. Do not attach it to the
+        // current settings, which may have changed since it was saved.
+        var endpoints: [String: EndpointCredential]?
+    }
+
+    private struct EndpointCredential: Codable {
+        let apiKey: String
+        let revision: UUID
     }
 
     private struct CacheKey: Hashable {
@@ -113,32 +120,49 @@ actor AITranslationService {
         let target: TranslationLanguage
         let model: String
         let url: URL
+        let credentialRevision: UUID?
     }
 
     private static let maximumResponseBytes = 2_000_000
     private let credentialStore: SecureCodableStore
+    private let sendRequest: (@Sendable (URLRequest) async throws -> (Int, Data))?
     private let session = URLSession(configuration: .ephemeral, delegate: TranslationRedirectPolicy(), delegateQueue: nil)
     private var cache: [CacheKey: String] = [:]
     private var cacheOrder: [CacheKey] = []
 
-    init(credentialStore: SecureCodableStore = SecureCodableStore(name: "ai-translation-credentials")) {
+    init(credentialStore: SecureCodableStore = SecureCodableStore(name: "ai-translation-credentials"),
+         sendRequest: (@Sendable (URLRequest) async throws -> (Int, Data))? = nil) {
         self.credentialStore = credentialStore
+        self.sendRequest = sendRequest
     }
 
-    var hasAPIKey: Bool {
-        if case let .loaded(credentials) = credentialStore.load(Credentials.self) {
-            return !credentials.apiKey.isEmpty
-        }
-        return false
+    func hasAPIKey(settings: AITranslationSettings) -> Bool {
+        guard let url = try? TranslationEndpointPolicy.requestURL(baseURL: settings.baseURL, format: settings.format).get()
+        else { return false }
+        return credential(for: url)?.apiKey.isEmpty == false
     }
 
     /// Saves (or with an empty key, removes) the API key. Returns an error message.
-    func saveAPIKey(_ key: String) -> String? {
+    func saveAPIKey(_ key: String, settings: AITranslationSettings) -> String? {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count <= 512, !trimmed.contains(where: \.isNewline) else { return "API Key 格式不正确。" }
-        guard credentialStore.save(Credentials(apiKey: trimmed)) else {
-            return "无法加密保存 API Key，钥匙串或本机存储当前不可用。"
+        guard trimmed.count <= 512, trimmed.rangeOfCharacter(from: .controlCharacters) == nil else {
+            return "API Key 格式不正确。"
         }
+        let url: URL
+        switch TranslationEndpointPolicy.requestURL(baseURL: settings.baseURL, format: settings.format) {
+        case let .success(value): url = value
+        case let .failure(rejection): return rejection.message
+        }
+        let storageError = "无法加密保存 API Key，钥匙串或本机存储当前不可用。"
+        var endpoints: [String: EndpointCredential] = [:]
+        switch credentialStore.load(Credentials.self) {
+        case .missing: break
+        case let .loaded(credentials): endpoints = credentials.endpoints ?? [:]
+        case .unavailable, .corrupted: return storageError
+        }
+        if trimmed.isEmpty { endpoints.removeValue(forKey: url.absoluteString) }
+        else { endpoints[url.absoluteString] = EndpointCredential(apiKey: trimmed, revision: UUID()) }
+        guard credentialStore.save(Credentials(endpoints: endpoints)) else { return storageError }
         cache.removeAll()
         cacheOrder.removeAll()
         return nil
@@ -155,13 +179,12 @@ actor AITranslationService {
         case let .success(value): url = value
         case let .failure(rejection): throw AITranslationError.endpoint(rejection)
         }
-        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = CacheKey(text: source, target: target, model: model, url: url)
-        if let cached = cache[key] { return AITranslationOutput(text: cached, target: target) }
-
-        var apiKey = ""
-        if case let .loaded(credentials) = credentialStore.load(Credentials.self) { apiKey = credentials.apiKey }
+        let credential = credential(for: url)
+        let apiKey = credential?.apiKey ?? ""
         if apiKey.isEmpty, settings.provider.requiresKey { throw AITranslationError.missingKey }
+        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = CacheKey(text: source, target: target, model: model, url: url, credentialRevision: credential?.revision)
+        if let cached = cache[key] { return AITranslationOutput(text: cached, target: target) }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
         request.httpMethod = "POST"
@@ -190,8 +213,14 @@ actor AITranslationService {
         }
     }
 
+    private func credential(for url: URL) -> EndpointCredential? {
+        guard case let .loaded(credentials) = credentialStore.load(Credentials.self) else { return nil }
+        return credentials.endpoints?[url.absoluteString]
+    }
+
     private func send(_ request: URLRequest) async throws -> (Int, Data) {
         do {
+            if let sendRequest { return try await sendRequest(request) }
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else { throw AITranslationError.transport("无效响应") }
             guard response.expectedContentLength <= Self.maximumResponseBytes else { throw AITranslationError.tooLarge }

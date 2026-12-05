@@ -196,9 +196,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             PasteService.shared.rememberFrontmostApplication()
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            if !PasteService.shared.pasteIntoPreviousApplication(delay: .milliseconds(10)) {
+            let target = PasteService.shared.previousApplication
+            guard let changeCount = PasteService.copyText(text) else {
+                ToastPresenter.show("无法写入系统剪贴板")
+                return
+            }
+            if !PasteService.shared.paste(into: target, changeCount: changeCount, delay: .milliseconds(10)) {
                 ToastPresenter.show("已复制“\(shortcut.title)”；开启辅助功能权限后可直接粘贴", systemImage: "doc.on.clipboard")
             }
         }

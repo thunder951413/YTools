@@ -108,8 +108,12 @@ final class ActionDispatcher {
         case let .copyConcealed(text):
             copyConcealedText(text)
         case let .paste(text):
-            copyText(text)
-            if !PasteService.shared.pasteIntoPreviousApplication() {
+            let target = PasteService.shared.previousApplication
+            guard let changeCount = PasteService.copyText(text) else {
+                ToastPresenter.show("无法写入系统剪贴板")
+                return
+            }
+            if !PasteService.shared.paste(into: target, changeCount: changeCount) {
                 PasteService.shared.reportPasteUnavailable()
             }
         case let .open(url):
@@ -606,8 +610,7 @@ final class ActionDispatcher {
     }
 
     private func copyText(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        PasteService.copyText(text)
     }
 
     private func copyConcealedText(_ text: String) {

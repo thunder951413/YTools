@@ -207,8 +207,9 @@ public enum TranslationEndpointPolicy {
         }
         var result = URLComponents()
         result.scheme = scheme
-        result.host = components.host
-        result.port = components.port
+        result.host = host
+        let defaultPort = scheme == "https" ? 443 : 80
+        result.port = components.port == defaultPort ? nil : components.port
         result.path = path
         guard let url = result.url else { return .failure(.invalid) }
         return .success(url)

@@ -29,9 +29,9 @@ public sealed class ClipboardMonitor : IDisposable
 
     public void PollIfChanged() => Poll();
 
-    public void SyncSequenceNumber()
+    public void SyncSequenceNumber(uint sequence)
     {
-        _lastSequence = MessageWindowService.GetClipboardSequenceNumber();
+        _lastSequence = sequence;
     }
 
     public void Dispose()

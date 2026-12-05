@@ -81,7 +81,9 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
                 clipboard: clipboard,
                 preferences: preferences,
                 onHide: { [weak self] in self?.hide() },
-                onClipboardActivate: { [weak self] in self?.finishClipboardActivation() }
+                onClipboardActivate: { [weak self] changeCount, target in
+                    self?.finishClipboardActivation(changeCount: changeCount, target: target)
+                }
             )
             .ignoresSafeArea()
         )
@@ -202,10 +204,10 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
 
     /// After a clipboard item was copied: hide, then paste into the previous
     /// app when "paste directly" is on and Accessibility is granted.
-    func finishClipboardActivation() {
+    func finishClipboardActivation(changeCount: Int?, target: NSRunningApplication?) {
         hide()
-        if preferences.clipboardBehavior.pasteToFrontApplication,
-           !PasteService.shared.pasteIntoPreviousApplication() {
+        if let changeCount, preferences.clipboardBehavior.pasteToFrontApplication,
+           !PasteService.shared.paste(into: target, changeCount: changeCount) {
             PasteService.shared.reportPasteUnavailable()
         }
     }
@@ -420,18 +422,20 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
             case .launcher:
                 guard launcher.activateSelected() else { return false }
             case .clipboard:
+                let target = PasteService.shared.previousApplication
                 Task { [weak self] in
-                    guard let self, await self.clipboard.copySelected() else { return }
-                    self.finishClipboardActivation()
+                    guard let self, let changeCount = await self.clipboard.copySelected() else { return }
+                    self.finishClipboardActivation(changeCount: changeCount, target: target)
                 }
                 return true
             }
             hide()
         case let .activateResult(index):
             if state.mode == .clipboard {
+                let target = PasteService.shared.previousApplication
                 Task { [weak self] in
-                    guard let self, await self.clipboard.copyVisible(at: index) else { return }
-                    self.finishClipboardActivation()
+                    guard let self, let changeCount = await self.clipboard.copyVisible(at: index) else { return }
+                    self.finishClipboardActivation(changeCount: changeCount, target: target)
                 }
                 return true
             }
@@ -439,7 +443,7 @@ final class SearchPanelController: NSWindowController, NSWindowDelegate {
             hide()
         case .copyClipboardItemOnly:
             Task { [weak self] in
-                guard let self, await self.clipboard.copySelected() else { return }
+                guard let self, await self.clipboard.copySelected() != nil else { return }
                 self.finishClipboardCopyOnly()
             }
         case let .addSelectedToBuffer(moveToNext):

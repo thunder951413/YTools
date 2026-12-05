@@ -6,11 +6,17 @@ import YToolsCore
 struct TranslationSettingsGroup: View {
     @ObservedObject var preferences: AppPreferences
     @State private var apiKeyInput = ""
-    @State private var hasAPIKey = false
+    @State private var draftEndpoint: URL?
+    @State private var savedKeyEndpoint: URL?
     @State private var status: String?
     @State private var isTesting = false
 
     private var settings: Binding<AITranslationSettings> { $preferences.aiTranslation }
+    private var endpoint: URL? {
+        try? TranslationEndpointPolicy.requestURL(baseURL: preferences.aiTranslation.baseURL,
+                                                  format: preferences.aiTranslation.format).get()
+    }
+    private var hasAPIKey: Bool { endpoint != nil && savedKeyEndpoint == endpoint }
 
     var body: some View {
         SettingsGroup(title: "AI 翻译", isNew: true,
@@ -50,14 +56,22 @@ struct TranslationSettingsGroup: View {
                     .frame(width: 300)
             }
             SettingsDivider()
-            SettingsRow(title: "API Key", detail: hasAPIKey ? "已加密保存；重新填写可替换，留空保存可删除" : "尚未保存",
+            SettingsRow(title: "API Key", detail: hasAPIKey ? "已为当前接口加密保存；留空保存可删除"
+                        : "当前接口尚未保存；升级前保存的 Key 需重新填写（本机 Ollama 可无 Key）",
                         target: "AITranslationAPIKey") {
                 HStack(spacing: 6) {
-                    SecureField(hasAPIKey ? "••••••••" : "sk-…", text: $apiKeyInput)
+                    SecureField(hasAPIKey ? "••••••••" : "sk-…", text: Binding(
+                        get: { apiKeyInput },
+                        set: { value in
+                            apiKeyInput = value
+                            draftEndpoint = endpoint
+                        }
+                    ))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 230)
                     Button("保存") { Task { await saveKey() } }
                 }
+                .disabled(endpoint == nil)
             }
             SettingsDivider()
             SettingsRow(title: "语言对", detail: "输入第一种语言时译成第二种，其余语言一律译成第一种", target: "AITranslationLanguages") {
@@ -85,7 +99,17 @@ struct TranslationSettingsGroup: View {
                     .disabled(isTesting || !preferences.aiTranslation.enabled)
             }
         }
-        .task { hasAPIKey = await AITranslationService.shared.hasAPIKey }
+        .onChange(of: endpoint) { _, _ in
+            apiKeyInput = ""
+            draftEndpoint = nil
+            status = nil
+        }
+        .task(id: endpoint) {
+            let current = preferences.aiTranslation
+            let requestedEndpoint = endpoint
+            let hasKey = await AITranslationService.shared.hasAPIKey(settings: current)
+            if !Task.isCancelled, endpoint == requestedEndpoint { savedKeyEndpoint = hasKey ? requestedEndpoint : nil }
+        }
     }
 
     private var endpointDetail: String {
@@ -116,10 +140,15 @@ struct TranslationSettingsGroup: View {
     }
 
     private func saveKey() async {
-        let error = await AITranslationService.shared.saveAPIKey(apiKeyInput)
-        hasAPIKey = await AITranslationService.shared.hasAPIKey
-        if error == nil { apiKeyInput = "" }
-        status = error ?? (hasAPIKey ? "API Key 已加密保存。" : "API Key 已删除。")
+        guard let endpoint, apiKeyInput.isEmpty || draftEndpoint == endpoint else { return }
+        let current = preferences.aiTranslation
+        let input = apiKeyInput
+        apiKeyInput = ""
+        let error = await AITranslationService.shared.saveAPIKey(input, settings: current)
+        let hasKey = await AITranslationService.shared.hasAPIKey(settings: current)
+        guard self.endpoint == endpoint else { return }
+        savedKeyEndpoint = hasKey ? endpoint : nil
+        status = error ?? (hasKey ? "API Key 已加密保存。" : "API Key 已删除。")
     }
 
     private func test() async {

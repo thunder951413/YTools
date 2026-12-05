@@ -21,7 +21,8 @@ public sealed class PasteService
 
     public static PasteService Shared { get; } = new();
 
-    private IntPtr _previousWindow;
+    internal sealed record Target(IntPtr Window, uint ProcessId, uint ThreadId);
+    internal Target? PreviousTarget { get; private set; }
 
     private PasteService()
     {
@@ -34,39 +35,58 @@ public sealed class PasteService
     public void RememberForegroundWindow()
     {
         var window = GetForegroundWindow();
-        if (window == IntPtr.Zero || BelongsToThisProcess(window)) { return; }
-        _previousWindow = window;
+        if (window == IntPtr.Zero)
+        {
+            PreviousTarget = null;
+            return;
+        }
+        var thread = GetWindowThreadProcessId(window, out var process);
+        if (thread != 0 && process != (uint)Environment.ProcessId)
+        {
+            PreviousTarget = new Target(window, process, thread);
+        }
     }
-
-    public bool HasPreviousWindow => _previousWindow != IntPtr.Zero && IsWindow(_previousWindow);
 
     /// <summary>
     /// Re-activates the remembered window and sends Ctrl+V. Returns false when
     /// there is no target, it could not be brought to the front, or Windows
     /// rejected the input (for example an elevated target window).
     /// </summary>
-    public async Task<bool> PasteIntoPreviousWindowAsync()
+    internal async Task<bool> PasteIntoPreviousWindowAsync(Target? target, uint clipboardSequence)
     {
-        var target = _previousWindow;
-        if (target == IntPtr.Zero || !IsWindow(target)) { return false; }
+        if (target is null) { return false; }
+        bool StillCurrent() => ReferenceEquals(PreviousTarget, target)
+            && GetWindowThreadProcessId(target.Window, out var process) == target.ThreadId && process == target.ProcessId;
+        bool ClipboardUnchanged() => clipboardSequence != 0
+            && MessageWindowService.GetClipboardSequenceNumber() == clipboardSequence;
 
         await Task.Delay(40);
-        if (IsIconic(target)) { _ = ShowWindow(target, SwRestore); }
-        BringToFront(target);
+        if (!StillCurrent() || !ClipboardUnchanged()) { return false; }
+        var window = target.Window;
+        if (IsIconic(window)) { _ = ShowWindow(window, SwRestore); }
+        BringToFront(window);
         // Send Ctrl+V only once the target owns the keyboard, otherwise the
         // keystroke lands in YTools or nowhere.
-        for (var attempt = 0; attempt < 40 && GetForegroundWindow() != target; attempt++)
+        for (var attempt = 0; attempt < 40 && GetForegroundWindow() != window; attempt++)
         {
             await Task.Delay(15);
-            if (attempt == 10) { BringToFront(target); }
+            if (!StillCurrent() || !ClipboardUnchanged()) { return false; }
+            if (attempt == 10 && GetForegroundWindow() != window) { BringToFront(window); }
         }
 
-        if (GetForegroundWindow() != target) { return false; }
+        if (GetForegroundWindow() != window) { return false; }
         // Wait briefly for Shift/Alt/Win from the choosing shortcut to be released;
         // a held modifier would turn Ctrl+V into a different command.
         for (var attempt = 0; attempt < 20 && AnyModifierHeld(); attempt++) { await Task.Delay(15); }
-        await Task.Delay(40);
-        return SendCtrlV();
+        return await PasteAfterFocusSettlesAsync(() => Task.Delay(40), ClipboardUnchanged,
+            () => !AnyModifierHeld() && StillCurrent() && GetForegroundWindow() == window, SendCtrlV);
+    }
+
+    internal static async Task<bool> PasteAfterFocusSettlesAsync(Func<Task> settle, Func<bool> clipboardUnchanged,
+        Func<bool> targetStillHasFocus, Func<bool> sendPaste)
+    {
+        await settle();
+        return clipboardUnchanged() && targetStillHasFocus() && sendPaste();
     }
 
     private static void BringToFront(IntPtr target)
@@ -129,12 +149,6 @@ public sealed class PasteService
         }
     };
 
-    private static bool BelongsToThisProcess(IntPtr window)
-    {
-        _ = GetWindowThreadProcessId(window, out var processId);
-        return processId == (uint)Environment.ProcessId;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct Input
     {
@@ -182,10 +196,6 @@ public sealed class PasteService
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool BringWindowToTop(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

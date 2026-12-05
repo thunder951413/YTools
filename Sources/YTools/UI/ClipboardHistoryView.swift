@@ -1,16 +1,26 @@
+import AppKit
 import SwiftUI
 
 struct ClipboardHistoryView: View {
     @ObservedObject var manager: ClipboardHistoryManager
     @ObservedObject var preferences: AppPreferences
     @ObservedObject private var preview: ClipboardPreviewController
-    let onActivate: () -> Void
+    let onActivate: (Int?, NSRunningApplication?) -> Void
 
-    init(manager: ClipboardHistoryManager, preferences: AppPreferences, onActivate: @escaping () -> Void) {
+    init(manager: ClipboardHistoryManager, preferences: AppPreferences,
+         onActivate: @escaping (Int?, NSRunningApplication?) -> Void) {
         self.manager = manager
         self.preferences = preferences
         self.onActivate = onActivate
         self.preview = manager.preview
+    }
+
+    private func activate(paste: Bool = true, copy: @escaping @MainActor () async -> Int?) {
+        let target = PasteService.shared.previousApplication
+        Task {
+            guard let changeCount = await copy() else { return }
+            onActivate(paste ? changeCount : nil, target)
+        }
     }
 
     @FocusState private var searchFocused: Bool
@@ -26,7 +36,7 @@ struct ClipboardHistoryView: View {
                     .font(.system(size: 24, weight: .medium))
                     .focused($searchFocused)
                     .onSubmit {
-                        Task { if await manager.copySelected() { onActivate() } }
+                        activate { await manager.copySelected() }
                     }
                 Picker("类型", selection: $manager.filter) {
                     ForEach(ClipboardHistoryManager.Filter.allCases) { filter in
@@ -113,11 +123,11 @@ struct ClipboardHistoryView: View {
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 manager.selectedIndex = index
-                                Task { if await manager.copy(item) { onActivate() } }
+                                activate { await manager.copy(item) }
                             }
                             .contextMenu {
                                 Button("复制") {
-                                    Task { if await manager.copy(item) { onActivate() } }
+                                    activate(paste: false) { await manager.copy(item) }
                                 }
                                 Button("预览") { manager.selectedIndex = index; preview.show(item) }
                                 Button("删除", role: .destructive) {

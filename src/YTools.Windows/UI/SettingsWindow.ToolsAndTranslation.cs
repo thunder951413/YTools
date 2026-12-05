@@ -52,12 +52,35 @@ public partial class SettingsWindow
         var baseUrl = new TextBox { Text = settings.BaseUrl, Margin = new Thickness(0, 2, 0, 4) };
         var model = new TextBox { Text = settings.Model, Margin = new Thickness(0, 2, 0, 4) };
         var endpointStatus = new TextBlock { Style = (Style)FindResource("HintText"), TextWrapping = TextWrapping.Wrap };
+        var apiKey = new PasswordBox { Margin = new Thickness(0, 2, 0, 4) };
+        var keyStatus = new TextBlock { Style = (Style)FindResource("HintText") };
+        string? displayedEndpoint = null;
+        var keyStatusGeneration = 0;
+        async Task RefreshKeyStatusAsync(AITranslationSettings current)
+        {
+            var generation = ++keyStatusGeneration;
+            keyStatus.Text = "正在读取当前接口的 API Key 状态…";
+            var hasKey = await Task.Run(() => AITranslationService.Shared.HasApiKey(current));
+            if (generation != keyStatusGeneration) { return; }
+            keyStatus.Text = hasKey
+                ? "已为当前接口加密保存 API Key。留空并保存可清除。"
+                : "当前接口尚未保存 API Key。升级前保存的 Key 需重新填写（本机 Ollama 可无 Key）。";
+        }
+
         void ValidateEndpoint()
         {
             var current = _preferences?.AITranslation ?? settings;
             var valid = TranslationEndpointPolicy.TryCreateRequestUri(current.BaseUrl, current.Format, out var url, out var rejection);
             endpointStatus.Text = valid ? $"请求地址：{url}" : rejection.Message();
             endpointStatus.SetResourceReference(TextBlock.ForegroundProperty, valid ? "TextSecondaryBrush" : "ErrorBrush");
+            var endpoint = valid ? url.AbsoluteUri : "";
+            if (displayedEndpoint != endpoint)
+            {
+                displayedEndpoint = endpoint;
+                apiKey.Clear();
+                apiKey.IsEnabled = valid;
+                _ = RefreshKeyStatusAsync(current);
+            }
         }
 
         var format = new ComboBox
@@ -83,6 +106,9 @@ public partial class SettingsWindow
         {
             if (provider.SelectedValue is not AITranslationProvider value) { return; }
             // A preset only fills the editable fields; "custom" keeps what is there.
+            Update(current => value == AITranslationProvider.Custom
+                ? current with { Provider = value }
+                : current with { Provider = value, BaseUrl = value.BaseUrl(), Model = value.DefaultModel(), Format = value.Format() });
             if (value != AITranslationProvider.Custom)
             {
                 baseUrl.Text = value.BaseUrl();
@@ -90,9 +116,6 @@ public partial class SettingsWindow
                 format.SelectedValue = value.Format();
             }
 
-            Update(current => value == AITranslationProvider.Custom
-                ? current with { Provider = value }
-                : current with { Provider = value, BaseUrl = value.BaseUrl(), Model = value.DefaultModel(), Format = value.Format() });
             ValidateEndpoint();
         };
         stack.Children.Add(SettingRow("服务商", RegisterTarget("AITranslationProvider", provider)));
@@ -104,32 +127,19 @@ public partial class SettingsWindow
         stack.Children.Add(SettingRow("模型", model));
         ValidateEndpoint();
 
-        var apiKey = new PasswordBox { Margin = new Thickness(0, 2, 0, 4) };
         stack.Children.Add(SettingRow("API Key", RegisterTarget("AITranslationAPIKey", apiKey)));
-        var keyStatus = new TextBlock { Style = (Style)FindResource("HintText") };
-        async Task RefreshKeyStatusAsync()
-        {
-            // Reading the vault decrypts a file; keep it off the UI thread.
-            try
-            {
-                var hasKey = await Task.Run(() => AITranslationService.Shared.HasApiKey);
-                keyStatus.Text = hasKey
-                    ? "已加密保存 API Key。留空并保存可清除。"
-                    : "尚未保存 API Key（本机 Ollama 等无需填写）。";
-            }
-            catch (Exception)
-            {
-                keyStatus.Text = "无法读取本机 API Key 保险库状态。";
-            }
-        }
-
-        _ = RefreshKeyStatusAsync();
         var keyButtons = new StackPanel { Orientation = Orientation.Horizontal };
         keyButtons.Children.Add(Button("加密保存 API Key", async () =>
         {
-            var error = await AITranslationService.Shared.SaveApiKeyAsync(apiKey.Password);
+            var current = _preferences?.AITranslation ?? settings;
+            var saveEndpoint = displayedEndpoint;
+            var input = apiKey.Password;
             apiKey.Clear();
-            await RefreshKeyStatusAsync();
+            var error = await AITranslationService.Shared.SaveApiKeyAsync(input, current);
+            if (saveEndpoint == displayedEndpoint)
+            {
+                await RefreshKeyStatusAsync(_preferences?.AITranslation ?? settings);
+            }
             if (error is not null)
             {
                 MessageBox.Show(this, error, "AI 翻译", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -150,6 +160,7 @@ public partial class SettingsWindow
             }
         }));
         stack.Children.Add(keyButtons);
+        keyStatus.TextWrapping = TextWrapping.Wrap;
         stack.Children.Add(keyStatus);
 
         stack.Children.Add(SubHeader("语言与使用"));

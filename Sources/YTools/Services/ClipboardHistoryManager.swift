@@ -235,52 +235,52 @@ final class ClipboardHistoryManager: NSObject, ObservableObject {
     }
 
     @discardableResult
-    func copySelected() async -> Bool {
+    func copySelected() async -> Int? {
         ensureFilterIsCurrent()
         let visible = filteredItems
-        guard visible.indices.contains(selectedIndex) else { return false }
+        guard visible.indices.contains(selectedIndex) else { return nil }
         return await copy(visible[selectedIndex])
     }
 
     /// ⌘1…⌘9: copy the n-th visible item.
     @discardableResult
-    func copyVisible(at index: Int) async -> Bool {
+    func copyVisible(at index: Int) async -> Int? {
         ensureFilterIsCurrent()
         let visible = filteredItems
-        guard visible.indices.contains(index) else { return false }
+        guard visible.indices.contains(index) else { return nil }
         selectedIndex = index
         return await copy(visible[index])
     }
 
     @discardableResult
-    func copy(_ item: ClipboardHistoryItem) async -> Bool {
-        guard !isCopying, !isShuttingDown else { return false }
+    func copy(_ item: ClipboardHistoryItem) async -> Int? {
+        guard !isCopying, !isShuttingDown else { return nil }
         isCopying = true
         copyError = nil
         defer { isCopying = false }
-        let success: Bool
+        let changeCount: Int?
         switch item.kind {
         case .text:
-            success = item.payload.first.map { text in
+            changeCount = item.payload.first.flatMap { text in
                 writeToPasteboard { $0.setString(text, forType: .string) }
-            } ?? false
+            }
         case .files:
             let urls = item.payload.map { NSURL(fileURLWithPath: $0) }
-            success = !urls.isEmpty && writeToPasteboard { $0.writeObjects(urls) }
+            changeCount = urls.isEmpty ? nil : writeToPasteboard { $0.writeObjects(urls) }
         case .image:
             guard let data = await persistence.imageData(for: item.id) else {
                 copyError = "无法读取图片原件，请选择其他记录或稍后重试。"
-                return false
+                return nil
             }
-            guard !isShuttingDown else { return false }
-            success = writeToPasteboard { $0.setData(data, forType: .png) }
+            guard !isShuttingDown else { return nil }
+            changeCount = writeToPasteboard { $0.setData(data, forType: .png) }
         }
-        guard success else {
+        guard let changeCount else {
             copyError = "无法写入系统剪贴板，请稍后重试。"
-            return false
+            return nil
         }
         promoteToTop(item)
-        return true
+        return changeCount
     }
 
     private func promoteToTop(_ item: ClipboardHistoryItem) {
@@ -335,11 +335,12 @@ final class ClipboardHistoryManager: NSObject, ObservableObject {
     /// frontmost app (copy only without the Accessibility permission).
     func pasteNextInSequence() async {
         PasteService.shared.rememberFrontmostApplication()
+        let target = PasteService.shared.previousApplication
         while let id = pasteQueue.first {
             pasteQueue.removeFirst()
             guard let item = items.first(where: { $0.id == id }) else { continue }
-            if await copy(item) {
-                if !PasteService.shared.pasteIntoPreviousApplication(delay: .milliseconds(10)) {
+            if let changeCount = await copy(item) {
+                if !PasteService.shared.paste(into: target, changeCount: changeCount, delay: .milliseconds(10)) {
                     NSSound(named: "Pop")?.play()
                 }
             }
@@ -674,12 +675,12 @@ final class ClipboardHistoryManager: NSObject, ObservableObject {
         }
     }
 
-    private func writeToPasteboard(_ writer: (NSPasteboard) -> Bool) -> Bool {
+    private func writeToPasteboard(_ writer: (NSPasteboard) -> Bool) -> Int? {
         let pasteboard = self.pasteboard
         pasteboard.clearContents()
         let success = writer(pasteboard)
         lastChangeCount = pasteboard.changeCount
-        return success
+        return success ? lastChangeCount : nil
     }
 
     func saveCloudSyncCredentials(username: String, appPassword: String, syncPassphrase: String) async -> String? {

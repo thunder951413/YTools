@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using YTools.Core;
@@ -211,13 +213,110 @@ public sealed class TranslationCoreTests
             Assert.Contains("API Key", missingKey.Message);
             Assert.Equal("", (await service.TranslateAsync("   ", enabled)).Text);
 
-            Assert.Null(await service.SaveApiKeyAsync(" sk-test "));
-            Assert.True(service.HasApiKey);
-            Assert.NotNull(await service.SaveApiKeyAsync("bad\nkey"));
-            Assert.Null(await service.SaveApiKeyAsync(""));
-            Assert.False(service.HasApiKey);
+            Assert.Null(await service.SaveApiKeyAsync(" sk-test ", enabled));
+            Assert.True(service.HasApiKey(enabled));
+            Assert.NotNull(await service.SaveApiKeyAsync("bad\nkey", enabled));
+            Assert.Null(await service.SaveApiKeyAsync("", enabled));
+            Assert.False(service.HasApiKey(enabled));
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task CredentialsAreBoundToTheNormalizedEndpointAndLegacyKeysAreNeverSent()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ytools-translation-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new SecureCodableStore(Path.Combine(root, "key.enc"), _ => new byte[32]);
+            Assert.True(store.Save(new { ApiKey = "legacy-fixture-key" }));
+            var requests = new List<(string Endpoint, string? Key)>();
+            var service = new AITranslationService(store, (request, _) =>
+            {
+                requests.Add((request.RequestUri!.AbsoluteUri, request.Headers.Authorization?.Parameter));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"choices":[{"message":{"content":"你好"}}]}""")
+                });
+            });
+            var first = AITranslationSettings.Default with { Enabled = true, BaseUrl = "https://first.example/v1" };
+            var equivalent = first with { BaseUrl = "https://FIRST.example:443/v1/chat/completions/" };
+            var second = first with { Provider = AITranslationProvider.Custom, BaseUrl = "https://second.example/v1" };
+            var otherPath = first with { BaseUrl = "https://first.example/other" };
+            var local = first with { Provider = AITranslationProvider.Ollama, BaseUrl = "http://localhost:11434/v1" };
+            Assert.False(service.HasApiKey(first));
+            await Assert.ThrowsAsync<AITranslationException>(() => service.TranslateAsync("hello", first));
+            Assert.Empty(requests);
+
+            Assert.Null(await service.SaveApiKeyAsync("first-key", first));
+            Assert.True(service.HasApiKey(equivalent));
+            Assert.False(service.HasApiKey(otherPath));
+            await Assert.ThrowsAsync<AITranslationException>(() => service.TranslateAsync("hello", second));
+            await Assert.ThrowsAsync<AITranslationException>(() => service.TranslateAsync("hello", otherPath));
+            Assert.Empty(requests);
+            Assert.Null(await service.SaveApiKeyAsync("second-key", second));
+            await service.TranslateAsync("hello", equivalent);
+            await service.TranslateAsync("hello", second);
+            await service.TranslateAsync("hello", local);
+            Assert.Equal(
+                new (string, string?)[] { ("https://first.example/v1/chat/completions", "first-key"),
+                    ("https://second.example/v1/chat/completions", "second-key"), ("http://localhost:11434/v1/chat/completions", null) },
+                requests);
+
+            Assert.Null(await service.SaveApiKeyAsync("", first));
+            await Assert.ThrowsAsync<AITranslationException>(() => service.TranslateAsync("hello", first));
+            var reloaded = new AITranslationService(store);
+            Assert.False(reloaded.HasApiKey(first));
+            Assert.True(reloaded.HasApiKey(second));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResponseBodyHonorsDeadlineAndCallerCancellation(bool cancelCaller)
+    {
+        using var body = new StalledResponseStream();
+        var store = new SecureCodableStore(Path.Combine(Path.GetTempPath(), "ytools-translation-" + Guid.NewGuid() + ".enc"),
+            _ => new byte[32]);
+        var service = new AITranslationService(store, (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(body)
+        }), cancelCaller ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(1));
+        var settings = AITranslationSettings.Default with
+        {
+            Enabled = true,
+            Provider = AITranslationProvider.Ollama,
+            BaseUrl = "http://localhost:11434/v1"
+        };
+        using var caller = new CancellationTokenSource();
+        var translation = service.TranslateAsync("hello", settings, cancellationToken: caller.Token);
+        await body.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (cancelCaller)
+        {
+            caller.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => translation.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<AITranslationException>(() => translation.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Contains("超时", error.Message);
+            Assert.False(caller.IsCancellationRequested);
+        }
+    }
+
+    private sealed class StalledResponseStream : MemoryStream
+    {
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ReadStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
     }
 
     private static TranslationParseResult Parse(string json, TranslationApiFormat format) =>

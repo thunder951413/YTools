@@ -321,39 +321,39 @@ public sealed class ClipboardHistoryManager : ObservableObject, IDisposable
         SelectedIndex = (SelectedIndex + offset + visible.Count) % visible.Count;
     }
 
-    public async Task<bool> CopySelectedAsync()
+    internal async Task<uint?> CopySelectedAsync()
     {
         EnsureFilterIsCurrent();
         if (!_filteredItems.Any() || !_filteredItems.Indices().Contains(SelectedIndex))
         {
-            return false;
+            return null;
         }
 
         return await CopyAsync(_filteredItems[SelectedIndex]);
     }
 
-    public async Task<bool> CopyAsync(ClipboardHistoryItem item)
+    internal async Task<uint?> CopyAsync(ClipboardHistoryItem item)
     {
-        if (IsCopying || _isShuttingDown) { return false; }
+        if (IsCopying || _isShuttingDown) { return null; }
         IsCopying = true;
         CopyError = null;
         try
         {
-            if (!await WriteToSystemClipboard(item))
+            if (await WriteToSystemClipboard(item) is not uint sequence)
             {
                 CopyError = "无法读取原件或写入系统剪贴板，请稍后重试。";
-                return false;
+                return null;
             }
-            _monitor.SyncSequenceNumber();
-            if (_isShuttingDown) { return false; }
+            _monitor.SyncSequenceNumber(sequence);
+            if (_isShuttingDown) { return null; }
             PromoteToTop(item);
-            return true;
+            return sequence;
         }
-        catch (Exception exception) { CopyError = $"复制失败：{exception.Message}"; return false; }
+        catch (Exception exception) { CopyError = $"复制失败：{exception.Message}"; return null; }
         finally { IsCopying = false; }
     }
 
-    private async Task<bool> WriteToSystemClipboard(ClipboardHistoryItem item)
+    private async Task<uint?> WriteToSystemClipboard(ClipboardHistoryItem item)
     {
         switch (item.Kind)
         {
@@ -365,9 +365,9 @@ public sealed class ClipboardHistoryManager : ObservableObject, IDisposable
                 return TrySetClipboard(() => Clipboard.SetFileDropList(collection));
             case ClipboardItemKind.Image:
                 var data = await ResolveOriginalImageData(item);
-                return data is not null && TrySetClipboard(() => Clipboard.SetImage(DecodeImage(data)));
+                return data is null || _isShuttingDown ? null : TrySetClipboard(() => Clipboard.SetImage(DecodeImage(data)));
             default:
-                return false;
+                return null;
         }
     }
 
@@ -1187,17 +1187,17 @@ public sealed class ClipboardHistoryManager : ObservableObject, IDisposable
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     }
 
-    private static bool TrySetClipboard(Action write)
+    private static uint? TrySetClipboard(Action write)
     {
         try
         {
             write();
-            return true;
+            return MessageWindowService.GetClipboardSequenceNumber();
         }
         catch
         {
             // Transient clipboard lock contention must never crash the panel.
-            return false;
+            return null;
         }
     }
 }

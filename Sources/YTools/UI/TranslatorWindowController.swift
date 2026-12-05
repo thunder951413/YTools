@@ -273,17 +273,19 @@ private struct TranslatorView: View {
 
     private func copyOutput() {
         guard !model.output.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(model.output, forType: .string)
-        ToastPresenter.show("已复制译文")
+        let copied = PasteService.copyText(model.output) != nil
+        ToastPresenter.show(copied ? "已复制译文" : "无法写入系统剪贴板")
     }
 
     private func pasteOutput() {
         guard !model.output.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(model.output, forType: .string)
+        let target = PasteService.shared.previousApplication
+        guard let changeCount = PasteService.copyText(model.output) else {
+            ToastPresenter.show("无法写入系统剪贴板")
+            return
+        }
         onClose()
-        if !PasteService.shared.pasteIntoPreviousApplication() {
+        if !PasteService.shared.paste(into: target, changeCount: changeCount) {
             PasteService.shared.reportPasteUnavailable()
         }
     }

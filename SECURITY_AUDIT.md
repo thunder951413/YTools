@@ -26,11 +26,13 @@
 - 文件复制/移动显示真实的开始和最终状态，不估算字节进度，不提供强制取消。正常退出等待工作完成；失败可能留下部分目标，用户可依据提示检查目标目录。同名项目拒绝覆盖。macOS 标准化并解析源/目标符号链接后拒绝递归复制到自身或后代目录。
 - 回归继续使用临时目录、注入密钥与独立命名剪贴板，不读取或覆盖用户历史。固定的可选坚果云端点与现有网络扫描白名单没有扩大。
 
-### AI 翻译外联（未发布，macOS 与 Windows）
+### AI 翻译外联（macOS 与 Windows）
 
 - 应用户明确要求新增，默认关闭。只有用户打开“启用 AI 翻译”并保存 API Key（本机 Ollama 可无 Key）后，才会在启动器输入翻译关键词或使用翻译窗口时，把待译文本（最多 5,000 字符）和固定翻译提示发送到用户配置的接口；不发送查询历史、文件名、剪贴板历史或设备信息。
 - 端点由 `TranslationEndpointPolicy` 校验：必须 https，http 仅限 localhost / 127.0.0.1 / ::1；拒绝 URL 中的用户名密码、查询参数和片段。`AITranslationService` 使用唯一的 ephemeral `URLSession`，拒绝所有重定向、不处理 Cookie、30 秒超时、响应最多读取 2 MB。
 - API Key 存于 `SecureCodableStore("ai-translation-credentials")`，AES-GCM 加密，密钥由登录钥匙串保护；设置界面不回显已保存的 Key。
+- 双端在验证后按完整请求地址查找对应的 API Key。旧版未绑定的 Key 不会用于请求，用户须为要使用的接口重新保存。留空保存仅清除当前接口的 Key。Windows 的 30 秒截止时间覆盖接收响应头和读取正文。
+- 双端自动粘贴在发送键盘事件前再次核对前台目标和本次写入取得的剪贴板版本。目标或剪贴板变化时取消自动粘贴。macOS 将粘贴事件发送到已核验的目标进程。
 - `security_scan.py` 只对 `Sources/YTools/Services/AITranslationService.swift` 放行 `URLSession`，并要求无重定向会话、`session.bytes(for: request)`、端点校验与禁用 Cookie；源码中的 URL 字面量只能是审计过的服务商预设。fixture 自测覆盖非预设端点、第二个会话、绕过端点校验和在其他文件构造会话。
 - Windows：`src/YTools.Windows/Services/AITranslationService.cs` 使用唯一的 `HttpClient`（`SocketsHttpHandler`：`AllowAutoRedirect = false`、`UseCookies = false`、`Credentials = null`），30 秒超时，按块读取响应并在超过 2 MB 时中止；3xx 直接报错，不跟随。端点同样经 C# 版 `TranslationEndpointPolicy`（`Core/TranslationCore.cs`，xUnit 与 `--selftest` 覆盖）校验。API Key 存于 `SecureCodableStore("ai-translation-credentials")`（AES-GCM，主密钥由 DPAPI CurrentUser 保护），设置页不回显；Ctrl+Alt+T 只在启用后注册。
 - `security_scan.py` 对 Windows 新增禁止 `SocketsHttpHandler`、`HttpClientHandler`、`HttpMessageInvoker`、`(Http|Ftp|File)WebRequest` 以及 `ActionDispatcher.cs` 之外的 `Process.Start`/`ProcessStartInfo`（注释剥离器完整解析 C# 逐字字符串与多行原始字符串、Swift `#` 原始字符串），只对上述服务文件放行 `HttpClient`/`SocketsHttpHandler`，并要求：恰好一个字段式 `HttpClient`、处理器保持禁止重定向/Cookie/凭据、30 秒超时与响应上限、端点校验、仅一处 `_client.SendAsync`、URL 字面量只能是审计过的预设。fixture 自测覆盖非预设端点、开启重定向、移除 Cookie 限制、绕过端点校验、第二个 `HttpClient`、改用 `GetStringAsync`、取消超时、注释伪装绕过，以及在其他文件构造 `HttpClient`、`HttpWebRequest` 或 `Process.Start`。

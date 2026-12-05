@@ -195,12 +195,13 @@ public partial class ClipboardWindow : Window
         _choosing = true;
         try
         {
-            if (!await _manager.CopySelectedAsync()) { return; }
+            var target = PasteService.Shared.PreviousTarget;
+            if (await _manager.CopySelectedAsync() is not uint sequence) { return; }
             HidePanel();
             if (copyOnly || !PastesOnChoose) { return; }
-            if (!await PasteService.Shared.PasteIntoPreviousWindowAsync())
+            if (!await PasteService.Shared.PasteIntoPreviousWindowAsync(target, sequence))
             {
-                OnNotice?.Invoke("已复制；无法切换回之前的窗口自动粘贴，请手动按 Ctrl+V。");
+                OnNotice?.Invoke("已取消自动粘贴，请确认目标窗口和剪贴板内容后手动粘贴。");
             }
         }
         finally
@@ -314,7 +315,7 @@ public partial class ClipboardWindow : Window
         var copy = new MenuItem { Header = "复制" };
         copy.Click += async (_, _) =>
         {
-            if (_manager is not null && await _manager.CopyAsync(item)) { HidePanel(); }
+            if (_manager is not null && await _manager.CopyAsync(item) is not null) { HidePanel(); }
         };
         var pin = new MenuItem { Header = item.IsPinned ? "取消固定" : "固定" };
         pin.Click += (_, _) => _manager?.TogglePinned(item);
