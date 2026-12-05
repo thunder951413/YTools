@@ -40,14 +40,11 @@ final class PasteService {
     func paste(into target: NSRunningApplication?, changeCount: Int, delay: Duration = .milliseconds(60)) -> Bool {
         guard isTrusted, let application = target, !application.isTerminated else { return false }
         Task { @MainActor in
-            @MainActor
-            func stillCurrent() -> Bool {
-                previousApplication === application && !application.isTerminated
+            let stillCurrent: @MainActor () -> Bool = {
+                self.previousApplication === application && !application.isTerminated
             }
-            @MainActor
-            func clipboardUnchanged() -> Bool { NSPasteboard.general.changeCount == changeCount }
-            @MainActor
-            func targetHasFocus() -> Bool {
+            let clipboardUnchanged: @MainActor () -> Bool = { NSPasteboard.general.changeCount == changeCount }
+            let targetHasFocus: @MainActor () -> Bool = {
                 NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier
             }
 
